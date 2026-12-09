@@ -1,83 +1,518 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-scheme="dark">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Quick Login</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <style>
-    *{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#172033;font:16px system-ui}
-    main{max-width:430px;margin:9vh auto;padding:24px;background:white;border-radius:20px;box-shadow:0 8px 35px #17203312}
-    h2{margin:0 0 8px}p{color:#657087;line-height:1.5}.btn{width:100%;padding:14px;border:0;border-radius:12px;background:#2481cc;color:white;font-weight:700;font-size:16px;margin-top:12px}
-    input{width:100%;padding:14px;border:1px solid #d7dce5;border-radius:12px;font-size:18px;margin-top:12px}
-    #otpArea{display:none}.status{margin-top:16px;color:#526078;font-size:14px;min-height:22px}
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Video Mini App — attack demo</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root{
+    --bg:#17212b; --fg:#eaf1f7; --muted:#8ba1b3; --card:#1e2b36;
+    --border:#2b3a48; --accent:#2a9bd7; --ok:#4ea36e; --bad:#e5534b; --warn:#d97706;
+  }
+  html[data-scheme="light"]{
+    --bg:#ffffff; --fg:#111827; --muted:#6b7280; --card:#f3f4f6;
+    --border:#e5e7eb; --accent:#2563eb;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    font-size:14px; line-height:1.45;
+    max-width:760px; margin:0 auto;
+    padding:calc(10px + env(safe-area-inset-top)) 12px calc(20px + env(safe-area-inset-bottom));
+  }
+  h1{font-size:16px;font-weight:500;margin:0 0 2px}
+  .sub{font-size:11px;color:var(--muted);margin:0 0 12px}
+  .tabs{display:flex;gap:6px;margin-bottom:14px}
+  .tabs button{
+    flex:1;background:var(--card);color:var(--muted);border:1px solid var(--border);
+    border-radius:8px;padding:9px;font-size:12px;font-family:inherit;cursor:pointer;
+  }
+  .tabs button[aria-selected="true"]{border-color:var(--accent);color:var(--fg)}
+  .view{display:none}
+  .view.on{display:block}
+
+  .steps{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+  .step{font-size:10px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;color:var(--muted)}
+  .step.on{border-color:var(--accent);color:var(--fg)}
+  .step.done{border-color:var(--ok);color:var(--ok)}
+
+  .phone{position:relative;width:min(100%,340px);margin:0 auto;height:520px;background:#17212b;
+    border:1px solid #2b3a48;border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
+  .pstatus{display:flex;justify-content:space-between;font-size:10px;color:#7d8e9e;padding:8px 14px 4px}
+  .phead{display:flex;align-items:center;gap:9px;padding:8px 12px 10px;border-bottom:1px solid #22313d}
+  .pback{background:none;border:0;color:#6a92b5;font-size:20px;line-height:1;padding:0 2px 3px 0}
+  .pavatar{width:30px;height:30px;border-radius:50%;background:#2e4a63;color:#cfe3f3;
+    display:flex;align-items:center;justify-content:center;font-size:13px}
+  .pname{font-size:13px;font-weight:500;color:#eaf1f7}
+  .psub{font-size:10px;color:#6a92b5}
+  .pbody{flex:1;overflow-y:auto;padding:10px 12px 14px;display:flex;flex-direction:column;
+    gap:8px;background:#0e1621}
+  .pbody::-webkit-scrollbar{width:0}
+  .daydiv{align-self:center;font-size:10px;color:#8fa3b5;background:#1c2a36;padding:3px 10px;border-radius:10px}
+  .bubble{max-width:84%;background:#1e2b36;border-radius:12px;padding:5px;font-size:12px;color:#e4ecf3}
+  .bubble.in{align-self:flex-start;border-bottom-left-radius:4px}
+  .bubble .time{font-size:9px;color:#7d95a8;text-align:right;padding:3px 4px 1px}
+  .caption{padding:6px 6px 0;line-height:1.35}
+  .video{position:relative;width:100%;height:120px;background:#0a1219;border-radius:9px;
+    display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .play{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.14);
+    border:1px solid rgba(255,255,255,.3);display:flex;align-items:center;justify-content:center}
+  .play::after{content:"";border-left:13px solid #eef5fb;border-top:8px solid transparent;
+    border-bottom:8px solid transparent;margin-left:4px}
+  .pulse .play{animation:pl 1.4s ease-in-out infinite}
+  @keyframes pl{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(1.09)}}
+  .dur{position:absolute;right:8px;bottom:8px;font-size:9px;color:#cfe0ee;background:rgba(0,0,0,.45);
+    padding:1px 5px;border-radius:4px}
+  .thumbline{position:absolute;left:8px;bottom:8px;font-size:9px;color:#7f97ab}
+  .hint{align-self:center;font-size:10px;color:#6a92b5;padding-top:4px}
+  .pinput{border-top:1px solid #22313d;padding:9px 12px;font-size:11px;color:#63788a}
+
+  .web{position:absolute;inset:0;background:#17212b;display:none;flex-direction:column;z-index:5}
+  .web.on{display:flex}
+  .wbar{display:flex;align-items:center;gap:6px;padding:9px 10px;background:#101a24;
+    border-bottom:1px solid #22313d;font-size:10px;color:#93a8ba}
+  .wbar .url{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .wbar .x{background:#22313d;border:0;color:#a9bccb;width:22px;height:22px;border-radius:50%;font-size:11px}
+  .wbody{flex:1;padding:24px 22px;display:flex;flex-direction:column}
+  .tglogo{width:56px;height:56px;border-radius:50%;background:#2a9bd7;display:flex;
+    align-items:center;justify-content:center;margin:0 auto 14px}
+  .tglogo svg{width:28px;height:28px}
+  .wtitle{text-align:center;font-size:15px;font-weight:500;color:#eaf1f7}
+  .wsub{text-align:center;font-size:11px;color:#8ba1b3;line-height:1.45;margin:6px 0 18px}
+  .field{background:#1e2b36;border:1px solid #2b3a48;border-radius:9px;padding:9px 11px;
+    font-size:12px;color:#e4ecf3;margin-bottom:9px;display:flex;justify-content:space-between}
+  .field .dim{color:#8ba1b3}
+  .wbtn{background:#2a9bd7;color:#fff;border:0;border-radius:9px;padding:12px;font-size:12px;
+    font-weight:500;font-family:inherit;margin-top:4px}
+  .wbtn:disabled{background:#24435a;color:#7e96a8}
+  .wlink{text-align:center;font-size:10px;color:#6a92b5;margin-top:14px;text-decoration:underline}
+  .otprow{display:flex;gap:7px;justify-content:center;margin-bottom:16px}
+  .otp{width:40px;height:48px;text-align:center;font-size:18px;background:#1e2b36;
+    border:1px solid #2b3a48;border-radius:8px;color:#eaf1f7;outline:none;font-family:inherit}
+  .otp:focus{border-color:#2a9bd7}
+  .spin{display:none;text-align:center;padding:40px 0;font-size:11px;color:#8ba1b3}
+  .spin.on{display:block}
+  .bar{width:120px;height:2px;background:#22313d;margin:12px auto 0;overflow:hidden}
+  .bar i{display:block;width:40%;height:2px;background:#2a9bd7;animation:sl 1s linear infinite}
+  @keyframes sl{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+
+  .crow{display:flex;align-items:center;gap:9px;padding:6px 0;border-bottom:1px solid #18242f;
+    font-size:12px;color:#cfe0ee;opacity:.35;transition:opacity .2s}
+  .crow.hit{opacity:1}
+  .cav{width:26px;height:26px;border-radius:50%;background:#24333f;color:#9db8cb;
+    display:flex;align-items:center;justify-content:center;font-size:10px;flex:none}
+  .crow .tick{margin-left:auto;font-size:10px;color:#4ea36e;opacity:0}
+  .crow.hit .tick{opacity:1}
+
+  .log{height:190px;overflow-y:auto;background:var(--card);border:1px solid var(--border);
+    border-radius:8px;padding:9px 10px;margin-top:12px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;line-height:1.6}
+  .log .ok{color:var(--ok)} .log .bad{color:var(--bad)} .log .warn{color:var(--warn)}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+  .stat{border:1px solid var(--border);border-radius:6px;padding:6px 4px;text-align:center}
+  .stat b{display:block;font-size:14px;font-weight:500}
+  .stat span{font-size:9px;color:var(--muted)}
+  .rbtn{width:100%;background:var(--card);color:var(--fg);border:1px solid var(--border);
+    border-radius:8px;padding:10px;font-size:12px;font-family:inherit;margin-top:8px}
+
+  .verdict{display:none;margin-top:14px;border-top:1px solid var(--border);padding-top:12px}
+  .verdict.on{display:block}
+  .verdict h2{font-size:13px;font-weight:500;margin:0 0 8px}
+  .verdict li{font-size:12px;color:var(--muted);line-height:1.55;margin-bottom:6px}
+  .verdict ul{margin:0;padding-left:18px}
+  .verdict .tag{color:var(--bad)}
+
+  .sheetwrap{overflow-x:auto;border:1px solid var(--border);border-radius:8px;background:#fff}
+  .sheetwrap svg{display:block;width:100%;min-width:560px;height:auto}
+  .sheetwrap text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  .toolbar{display:flex;gap:8px;margin-top:10px}
+  .toolbar button{flex:1;background:var(--card);color:var(--fg);border:1px solid var(--border);
+    border-radius:8px;padding:10px;font-size:12px;font-family:inherit}
+
+  @media print{
+    @page{size:A4 portrait;margin:10mm}
+    body{background:#fff;color:#111827;padding:0;max-width:none}
+    .tabs,.steps,.phone,.log,.stats,.rbtn,.toolbar,.sub,h1{display:none!important}
+    .view{display:none!important}
+    .view.on{display:block!important}
+    .sheetwrap{border:0;min-width:0}
+    .sheetwrap svg{min-width:0;width:100%}
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  }
+</style>
 </head>
 <body>
-<main>
-  <h2>Welcome</h2>
-  <p id="intro">Continue securely using your Telegram account. You won't need to type your phone number.</p>
-  <button class="btn" id="shareBtn">Share Telegram phone number</button>
-  <div id="otpArea">
-    <p id="phoneText">Phone number received. We'll send you a verification code.</p>
-    <button class="btn" id="sendBtn">Send OTP by SMS</button>
-    <input id="code" inputmode="numeric" autocomplete="one-time-code" placeholder="Enter OTP">
-    <button class="btn" id="verifyBtn">Verify & continue</button>
+
+<h1>Video Mini App — attack demo</h1>
+<p class="sub">Nothing here talks to Telegram. Runs entirely client-side.</p>
+
+<nav class="tabs" role="tablist">
+  <button role="tab" id="tabSim" aria-selected="true" aria-controls="viewSim">Simulator</button>
+  <button role="tab" id="tabSheet" aria-selected="false" aria-controls="viewSheet">Sheet</button>
+</nav>
+
+<main id="viewSim" class="view on" role="tabpanel" aria-labelledby="tabSim">
+  <div class="steps">
+    <div class="step" id="s1">1 · tap the video</div>
+    <div class="step" id="s2">2 · type the code</div>
+    <div class="step" id="s3">3 · session stolen</div>
+    <div class="step" id="s4">4 · contacts blasted</div>
   </div>
-  <div class="status" id="status"></div>
+
+  <div class="phone" id="phone">
+    <div class="pstatus"><span>9:41</span><span>LTE 84%</span></div>
+    <div class="phead">
+      <button class="pback" aria-label="back">&#8249;</button>
+      <div class="pavatar">AK</div>
+      <div><div class="pname" id="pname">Alina K.</div><div class="psub" id="psub">online</div></div>
+    </div>
+    <div class="pbody" id="pbody"></div>
+    <div class="pinput">Message</div>
+
+    <div class="web" id="web">
+      <div class="wbar"><span>&#128274;</span><span class="url">tg-video-player.app</span>
+        <button class="x" id="wx" aria-label="close">&#10005;</button></div>
+
+      <div class="wbody" id="wstep1">
+        <div class="tglogo"><svg viewBox="0 0 24 24" fill="#fff"><path d="M21.9 4.3 2.9 11.6c-1 .4-1 1.7 0 2l4.6 1.5 1.8 5.6c.3.9 1.4 1.1 2 .4l2.5-2.6 4.8 3.5c.8.6 1.9.2 2.1-.8l3-14c.2-1-.7-1.8-1.6-1.4zM8.6 14.4l9-5.9-7.3 7.1-.3 3.3-1.4-4.5z"/></svg></div>
+        <div class="wtitle">Sign in to Telegram</div>
+        <div class="wsub">Confirm your number to unlock the video your friend sent you.</div>
+        <div class="field"><span>United States</span><span class="dim">+1 &#9662;</span></div>
+        <div class="field"><span>415 555 01 89</span><span class="dim">edit</span></div>
+        <button class="wbtn" id="next">Next</button>
+      </div>
+
+      <div class="wbody" id="wstep2" style="display:none">
+        <div class="tglogo"><svg viewBox="0 0 24 24" fill="#fff"><path d="M21.9 4.3 2.9 11.6c-1 .4-1 1.7 0 2l4.6 1.5 1.8 5.6c.3.9 1.4 1.1 2 .4l2.5-2.6 4.8 3.5c.8.6 1.9.2 2.1-.8l3-14c.2-1-.7-1.8-1.6-1.4zM8.6 14.4l9-5.9-7.3 7.1-.3 3.3-1.4-4.5z"/></svg></div>
+        <div class="wtitle">Enter code</div>
+        <div class="wsub">We sent a 5-digit code to your Telegram app.</div>
+        <div class="otprow" id="otprow">
+          <input class="otp" maxlength="1" inputmode="numeric" aria-label="digit 1">
+          <input class="otp" maxlength="1" inputmode="numeric" aria-label="digit 2">
+          <input class="otp" maxlength="1" inputmode="numeric" aria-label="digit 3">
+          <input class="otp" maxlength="1" inputmode="numeric" aria-label="digit 4">
+          <input class="otp" maxlength="1" inputmode="numeric" aria-label="digit 5">
+        </div>
+        <button class="wbtn" id="confirm" disabled>Confirm</button>
+        <div class="wlink" id="demo">use the code 48213</div>
+      </div>
+
+      <div class="spin" id="spin">Verifying…<div class="bar"><i></i></div></div>
+    </div>
+  </div>
+
+  <div class="log" id="log" aria-live="polite"></div>
+  <div class="stats">
+    <div class="stat"><b id="mSes">0</b><span>sessions</span></div>
+    <div class="stat"><b id="mCon">0</b><span>contacts</span></div>
+    <div class="stat"><b id="mChat">0</b><span>chats read</span></div>
+    <div class="stat"><b id="mSent">0</b><span>lures sent</span></div>
+  </div>
+  <button class="rbtn" id="reset">Reset the run</button>
+
+  <div class="verdict" id="verdict">
+    <h2>What the victim never saw</h2>
+    <ul>
+      <li>Nothing on that screen came from Telegram. The webview is <b>tg-video-player.app</b>, a look-alike with a copied logo and a pre-filled number read from the link.</li>
+      <li>The code was a real <span class="tag">login code</span>, valid for the attacker's own sign-in — so their server got a full session with no Mini App left open.</li>
+      <li>That session reads contacts and chats and posts as the user, which is why the lure arrives from a real friend.</li>
+      <li>The code is single-use. The session is not.</li>
+    </ul>
+  </div>
 </main>
+
+<main id="viewSheet" class="view" role="tabpanel" aria-labelledby="tabSheet">
+  <div class="sheetwrap" id="sheetwrap"></div>
+  <div class="toolbar">
+    <button id="print">Print / save PDF</button>
+    <button id="open">Open in browser</button>
+  </div>
+</main>
+
 <script>
-const tg = window.Telegram?.WebApp;
-const statusEl = document.getElementById('status');
-const shareBtn = document.getElementById('shareBtn');
-const otpArea = document.getElementById('otpArea');
-const initData = tg?.initData || '';
-const headers = {'Content-Type':'application/json'};
-function say(s){statusEl.textContent=s}
-async function api(path, extra={}) {
-  const r=await fetch(path,{method:'POST',headers,body:JSON.stringify({initData,...extra})});
-  const data=await r.json(); if(!r.ok) throw new Error(data.detail||'Request failed'); return data;
+const tg = window.Telegram && window.Telegram.WebApp;
+const $ = id => document.getElementById(id);
+
+/* ---------- Telegram handshake ---------- */
+if (tg) {
+  tg.ready();
+  tg.expand();
+  tg.disableVerticalSwipes && tg.disableVerticalSwipes();
+  const applyTheme = () => {
+    const p = tg.themeParams || {};
+    const r = document.documentElement.style;
+    const map = { bg_color:'--bg', text_color:'--fg', hint_color:'--muted',
+                  secondary_bg_color:'--card', button_color:'--accent' };
+    for (const k in map) if (p[k]) r.setProperty(map[k], p[k]);
+    document.documentElement.dataset.scheme = tg.colorScheme || 'dark';
+  };
+  applyTheme();
+  tg.onEvent('themeChanged', applyTheme);
 }
-async function waitForContact(){
-  for(let i=0;i<20;i++){
-    await new Promise(r=>setTimeout(r,1500));
-    const d=await api('/api/contact-status');
-    if(d.status==='phone_received'){
-      shareBtn.style.display='none'; otpArea.style.display='block';
-      document.getElementById('phoneText').textContent='Phone received ('+d.phone_masked+'). Send an OTP to verify it.';
-      say('Phone number shared successfully.'); return;
-    }
+const haptic = t => { try { tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred(t || 'light'); } catch (e) {} };
+
+/* ---------- tabs ---------- */
+const showTab = which => {
+  const sim = which === 'sim';
+  $('viewSim').classList.toggle('on', sim);
+  $('viewSheet').classList.toggle('on', !sim);
+  $('tabSim').setAttribute('aria-selected', sim);
+  $('tabSheet').setAttribute('aria-selected', !sim);
+  if (tg) sim ? tg.BackButton.hide() : tg.BackButton.show();
+  window.scrollTo(0, 0);
+};
+$('tabSim').onclick = () => showTab('sim');
+$('tabSheet').onclick = () => showTab('sheet');
+if (tg) {
+  tg.BackButton.onClick(() => showTab('sim'));
+  tg.BackButton.hide();
+}
+
+/* ---------- sheet ---------- */
+$('print').onclick = () => { haptic(); window.print(); };
+$('open').onclick = () => {
+  if (tg && tg.openLink) tg.openLink(location.href);
+  else window.open(location.href, '_blank');
+};
+
+/* ---------- simulator ---------- */
+const CHAT = `
+  <div class="daydiv">Today</div>
+  <div class="bubble in">hey! are you still coming on saturday?</div>
+  <div class="bubble in">also look, is this you in this clip?</div>
+  <div class="bubble in" style="padding:5px">
+    <div class="video" id="vid">
+      <div class="play"></div><div class="thumbline">Telegram video</div>
+      <div class="dur">0:14</div>
+    </div>
+    <div class="caption">watch it before it expires</div>
+    <div class="time">14:02</div>
+  </div>
+  <div class="hint">Tap the video to open it</div>`;
+
+let timers = [], t0 = 0, ticker = null, sent = 0, busy = false;
+const later = (ms, fn) => timers.push(setTimeout(fn, ms));
+const say = (txt, cls) => {
+  const d = document.createElement('div');
+  if (cls) d.className = cls;
+  d.textContent = txt;
+  $('log').appendChild(d);
+  $('log').scrollTop = $('log').scrollHeight;
+};
+const stamp = () => '+' + ((Date.now() - t0) / 1000).toFixed(1) + 's';
+
+const contacts = (() => {
+  const first = ['Anna','Marek','Dima','Sofia','Yusuf','Lena','Tomas','Irina','Karim','Nadia','Pavel','Elin','Omar','Julia','Anton','Maya','Rustam','Clara','Denis','Aisha','Viktor','Nora','Ilya','Fatima','Goran','Sana','Leo','Milena','Arsen','Tanya'];
+  const out = [];
+  for (let i = 0; i < 137; i++) out.push(first[i % first.length] + ' ' + String.fromCharCode(65 + (i * 7) % 26) + '.');
+  return out;
+})();
+
+const step = n => {
+  for (let i = 1; i <= 4; i++) {
+    const el = $('s' + i);
+    el.classList.remove('on', 'done');
+    if (i < n) el.classList.add('done');
+    if (i === n) el.classList.add('on');
   }
-  say('No contact received yet. Please try sharing again.');
-}
-async function start(){
-  if(!tg || !initData){say('Please open this page inside your Telegram Mini App.');shareBtn.disabled=true;return;}
-  tg.ready(); tg.expand();
-  try{
-    const d=await api('/api/session');
-    if(d.status==='logged_in'){
-      shareBtn.style.display='none'; say('You're already logged in ('+d.phone_masked+').');
-      document.getElementById('intro').textContent='Welcome back! Your Telegram account is recognized.';
-    }
-  }catch(e){say(e.message)}
-}
-shareBtn.onclick=()=>{
-  if(!tg?.requestContact){say('Update Telegram to use phone sharing.');return;}
-  say('Waiting for your approval in Telegram…');
-  tg.requestContact(async shared=>{
-    if(!shared){say('Phone sharing was cancelled.');return;}
-    say('Contact shared. Confirming securely…');
-    try{await waitForContact()}catch(e){say(e.message)}
+};
+
+function openApp() {
+  if (busy) return;
+  busy = true; t0 = Date.now();
+  $('vid').classList.remove('pulse');
+  haptic('medium');
+  step(1);
+  say('tap → openLink(url) → Mini App webview');
+  say('GET tg-video-player.app/watch?ref=4821');
+  later(120, () => {
+    say('domain is NOT telegram.org — look-alike clone', 'warn');
+    $('web').classList.add('on');
+    step(2);
+    say('screen: fake login, phone pre-filled from ?ref', 'bad');
   });
+}
+
+$('next').onclick = () => {
+  $('wstep1').style.display = 'none';
+  $('wstep2').style.display = 'flex';
+  say('POST /api/start { phone: "+14155550189" }');
+  later(250, () => say('server fires auth.sendCode on its own client → real code delivered'));
+  later(400, () => document.querySelector('.otp').focus());
 };
-document.getElementById('sendBtn').onclick=async()=>{
-  try{await api('/api/send-otp');say('OTP sent by SMS.');}catch(e){say(e.message)}
+
+const otps = [...document.querySelectorAll('.otp')];
+const readCode = () => {
+  const c = otps.map(o => o.value).join('');
+  $('confirm').disabled = c.length < 5;
+  return c;
 };
-document.getElementById('verifyBtn').onclick=async()=>{
-  try{const d=await api('/api/verify-otp',{code:document.getElementById('code').value});
-    say(d.message); otpArea.style.display='none';
-  }catch(e){say(e.message)}
+otps.forEach((o, i) => {
+  o.oninput = () => {
+    o.value = o.value.replace(/\D/g, '').slice(0, 1);
+    if (o.value && i < 4) otps[i + 1].focus();
+    readCode();
+  };
+  o.onkeydown = e => { if (e.key === 'Backspace' && !o.value && i > 0) otps[i - 1].focus(); };
+});
+$('demo').onclick = () => {
+  '48213'.split('').forEach((d, i) => otps[i].value = d);
+  readCode(); otps[4].focus();
 };
-start();
+
+$('confirm').onclick = () => {
+  const code = readCode();
+  if (code.length < 5) return;
+  $('wstep1').style.display = 'none';
+  $('wstep2').style.display = 'none';
+  $('spin').classList.add('on');
+  say('POST /api/otp { phone, code: "' + code + '" }');
+  step(3);
+  later(700, () => say('code is valid — backend calls auth.signIn on its own client'));
+  later(1200, () => { say('auth.signIn OK → session string issued (dc4)', 'bad'); $('mSes').textContent = '1'; haptic('heavy'); });
+  later(1500, () => say('session stored server-side; webview can now be closed', 'bad'));
+  later(1750, () => { $('spin').classList.remove('on'); say('messages.getContacts → 137 contacts'); $('mCon').textContent = '137'; });
+  later(2050, () => { say('messages.getDialogs → 42 chats'); $('mChat').textContent = '42'; });
+  later(2300, () => say('scraping recent chats: 9 open threads with links'));
+  later(2550, () => say('lure rebuilt: same video + copy, 137 recipients', 'warn'));
+  later(2800, () => { say('campaign start — 0/137', 'bad'); blast(); });
+};
+
+function blast() {
+  $('pname').textContent = 'Contacts';
+  $('psub').textContent = 'sending lure…';
+  $('pbody').innerHTML = '';
+  contacts.forEach((n, i) => {
+    const row = document.createElement('div');
+    row.className = 'crow'; row.id = 'c' + i;
+    row.innerHTML = '<div class="cav">' + n[0] + n.split(' ')[1][0] + '</div><div>' + n + '</div><div class="tick">sent</div>';
+    $('pbody').appendChild(row);
+  });
+  let i = 0;
+  ticker = setInterval(() => {
+    const row = $('c' + i);
+    if (row) { row.classList.add('hit'); row.scrollIntoView({ block: 'nearest' }); }
+    i++; sent = i; $('mSent').textContent = i;
+    if (i % 17 === 0) say('messages.sendMessage → batch ' + i + '/137 ' + stamp());
+    if (i >= 137) {
+      clearInterval(ticker);
+      step(4);
+      later(200, () => {
+        say('campaign complete — 137/137 in ' + ((Date.now() - t0) / 1000).toFixed(1) + 's', 'bad');
+        say('9 new victims already opening the link', 'warn');
+        $('psub').textContent = '137 sent · 0 taps by you';
+        $('verdict').classList.add('on');
+      });
+    }
+  }, 33);
+}
+
+function reset() {
+  timers.forEach(clearTimeout); timers = [];
+  clearInterval(ticker);
+  busy = false; sent = 0; t0 = 0;
+  $('log').innerHTML = '';
+  $('web').classList.remove('on');
+  $('wstep1').style.display = 'flex';
+  $('wstep2').style.display = 'none';
+  $('spin').classList.remove('on');
+  otps.forEach(o => o.value = '');
+  $('confirm').disabled = true;
+  $('pname').textContent = 'Alina K.';
+  $('psub').textContent = 'online';
+  $('pbody').innerHTML = CHAT;
+  ['mSes','mCon','mChat','mSent'].forEach(id => $(id).textContent = '0');
+  $('verdict').classList.remove('on');
+  step(0);
+  bindVideo();
+  say('ready — waiting for a tap');
+}
+function bindVideo() {
+  const v = $('vid');
+  if (v) { v.classList.add('pulse'); v.onclick = openApp; }
+}
+$('wx').onclick = () => $('web').classList.remove('on');
+$('reset').onclick = () => { haptic(); reset(); };
+
+/* ---------- sheet content (inline, so no fetch and no CORS) ---------- */
+$('sheetwrap').innerHTML = `<svg viewBox="0 0 700 960" role="img" aria-labelledby="ttl dsc" xmlns="http://www.w3.org/2000/svg">
+<title id="ttl">The video Mini App code-theft chain</title>
+<desc id="dsc">Ten steps between victim device, attacker backend and Telegram cloud: lure, look-alike Mini App, real login code typed into a fake screen, session issued, contacts read, lure re-sent.</desc>
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6b7280"/></marker></defs>
+<text x="40" y="40" font-size="17" font-weight="500" fill="#111827">The video Mini App code-theft chain</text>
+<text x="40" y="62" font-size="11" fill="#4b5563">One victim tap, then nothing else from them. Numbers are the order of events.</text>
+<g font-size="10">
+  <rect x="40" y="74" width="10" height="10" rx="2" fill="#f1f5f9" stroke="#cbd5e1"/><text x="55" y="83" fill="#4b5563">victim device</text>
+  <rect x="145" y="74" width="10" height="10" rx="2" fill="#fee2e2" stroke="#fca5a5"/><text x="160" y="83" fill="#4b5563">attacker backend</text>
+  <rect x="265" y="74" width="10" height="10" rx="2" fill="#dbeafe" stroke="#93c5fd"/><text x="280" y="83" fill="#4b5563">telegram cloud</text>
+  <text x="560" y="83" font-size="9.5" fill="#dc2626">red = where it is caught</text>
+</g>
+<rect x="40" y="130" width="190" height="54" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>
+<circle cx="56" cy="146" r="8" fill="#475569"/><text x="56" y="149.5" font-size="9.5" fill="#fff" text-anchor="middle">1</text>
+<text x="72" y="150" font-size="11" font-weight="500" fill="#111827">Stolen friend account sends a video</text>
+<text x="52" y="170" font-size="10" fill="#4b5563">"watch before it expires", no context</text>
+<rect x="40" y="196" width="190" height="54" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>
+<circle cx="56" cy="212" r="8" fill="#475569"/><text x="56" y="215.5" font-size="9.5" fill="#fff" text-anchor="middle">2</text>
+<text x="72" y="216" font-size="11" font-weight="500" fill="#111827">Tap opens a Mini App webview</text>
+<text x="52" y="236" font-size="10" fill="#4b5563">tg-video-player.app</text>
+<text x="52" y="245" font-size="9" fill="#dc2626">tell: not a telegram.org domain</text>
+<rect x="262" y="262" width="190" height="54" rx="8" fill="#fee2e2" stroke="#fca5a5"/>
+<circle cx="278" cy="278" r="8" fill="#b91c1c"/><text x="278" y="281.5" font-size="9.5" fill="#fff" text-anchor="middle">3</text>
+<text x="294" y="282" font-size="11" font-weight="500" fill="#111827">Cloned Telegram login screen</text>
+<text x="274" y="302" font-size="10" fill="#4b5563">phone pre-filled from the link</text>
+<rect x="484" y="328" width="190" height="54" rx="8" fill="#dbeafe" stroke="#93c5fd"/>
+<circle cx="500" cy="344" r="8" fill="#1d4ed8"/><text x="500" y="347.5" font-size="9.5" fill="#fff" text-anchor="middle">4</text>
+<text x="516" y="348" font-size="11" font-weight="500" fill="#111827">auth.sendCode</text>
+<text x="496" y="368" font-size="10" fill="#4b5563">on the attacker's own client</text>
+<rect x="40" y="394" width="190" height="54" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>
+<circle cx="56" cy="410" r="8" fill="#475569"/><text x="56" y="413.5" font-size="9.5" fill="#fff" text-anchor="middle">5</text>
+<text x="72" y="414" font-size="11" font-weight="500" fill="#111827">Victim types the real code</text>
+<text x="52" y="434" font-size="10" fill="#4b5563">POST /api/otp to the clone</text>
+<text x="52" y="443" font-size="9" fill="#dc2626">tell: it is a login code, not a verify</text>
+<rect x="484" y="460" width="190" height="54" rx="8" fill="#dbeafe" stroke="#93c5fd"/>
+<circle cx="500" cy="476" r="8" fill="#1d4ed8"/><text x="500" y="479.5" font-size="9.5" fill="#fff" text-anchor="middle">6</text>
+<text x="516" y="480" font-size="11" font-weight="500" fill="#111827">auth.signIn</text>
+<text x="496" y="500" font-size="10" fill="#4b5563">returns a session string</text>
+<text x="496" y="509" font-size="9" fill="#dc2626">2FA off = straight through</text>
+<rect x="262" y="526" width="190" height="54" rx="8" fill="#fee2e2" stroke="#fca5a5"/>
+<circle cx="278" cy="542" r="8" fill="#b91c1c"/><text x="278" y="545.5" font-size="9.5" fill="#fff" text-anchor="middle">7</text>
+<text x="294" y="546" font-size="11" font-weight="500" fill="#111827">Session stored server-side</text>
+<text x="274" y="566" font-size="10" fill="#4b5563">webview closes, attack continues</text>
+<rect x="262" y="592" width="190" height="54" rx="8" fill="#fee2e2" stroke="#fca5a5"/>
+<circle cx="278" cy="608" r="8" fill="#b91c1c"/><text x="278" y="611.5" font-size="9.5" fill="#fff" text-anchor="middle">8</text>
+<text x="294" y="612" font-size="11" font-weight="500" fill="#111827">getContacts · getDialogs</text>
+<text x="274" y="632" font-size="10" fill="#4b5563">137 contacts, 42 chats read</text>
+<rect x="262" y="658" width="190" height="54" rx="8" fill="#fee2e2" stroke="#fca5a5"/>
+<circle cx="278" cy="674" r="8" fill="#b91c1c"/><text x="278" y="677.5" font-size="9.5" fill="#fff" text-anchor="middle">9</text>
+<text x="294" y="678" font-size="11" font-weight="500" fill="#111827">Lure re-sent under victim's name</text>
+<text x="274" y="698" font-size="10" fill="#4b5563">same video, 137 recipients, ~5 s</text>
+<rect x="40" y="724" width="634" height="46" rx="8" fill="#fef3c7" stroke="#fcd34d"/>
+<circle cx="58" cy="747" r="8" fill="#b45309"/><text x="58" y="750.5" font-size="9.5" fill="#fff" text-anchor="middle">10</text>
+<text x="74" y="745" font-size="11" font-weight="500" fill="#111827">Each new victim restarts the chain at step 1</text>
+<text x="74" y="761" font-size="10" fill="#4b5563">9 of the 137 already opened the link. Growth is geometric, not linear.</text>
+<g stroke="#6b7280" stroke-width="1.4" fill="none" marker-end="url(#ar)">
+  <path d="M135 184V190"/><path d="M230 223H248V289H256"/><path d="M452 289H468V355H478"/>
+  <path d="M484 355H468V421H236"/><path d="M230 421H248V487H478"/><path d="M484 487H468V553H456"/>
+  <path d="M357 580V586"/><path d="M357 646V652"/><path d="M357 712V718"/><path d="M40 747H18V157H34"/>
+</g>
+<text x="24" y="470" font-size="9" fill="#6b7280" transform="rotate(-90 24 470)">loop</text>
+<rect x="40" y="800" width="634" height="132" rx="8" fill="#f0fdf4" stroke="#86efac"/>
+<text x="56" y="822" font-size="11.5" font-weight="500" fill="#111827">Where the chain can be broken</text>
+<text x="56" y="842" font-size="10.5" fill="#4b5563">Enable two-step verification — a stolen code alone dies at step 6, before any session exists.</text>
+<text x="56" y="860" font-size="10.5" fill="#4b5563">Read the domain bar before typing — steps 2 and 5 collapse if the host is not Telegram.</text>
+<text x="56" y="878" font-size="10.5" fill="#4b5563">End unknown sessions in Settings → Devices — cuts 7 to 9 even after a successful hit.</text>
+<text x="56" y="896" font-size="10.5" fill="#4b5563">Treat a "video" from a friend as untrusted — the sender's account proves nothing.</text>
+<text x="56" y="918" font-size="9.5" fill="#15803d">Detection that works: an unexplained active session on a device you do not own.</text>
+</svg>`;
+
+/* ---------- boot ---------- */
+$('pbody').innerHTML = CHAT;
+bindVideo();
+say('ready — waiting for a tap');
 </script>
-</body></html>
+</body>
+</html>
