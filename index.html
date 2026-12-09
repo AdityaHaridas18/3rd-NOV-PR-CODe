@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Quick Login</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#172033;font:16px system-ui}
+    main{max-width:430px;margin:9vh auto;padding:24px;background:white;border-radius:20px;box-shadow:0 8px 35px #17203312}
+    h2{margin:0 0 8px}p{color:#657087;line-height:1.5}.btn{width:100%;padding:14px;border:0;border-radius:12px;background:#2481cc;color:white;font-weight:700;font-size:16px;margin-top:12px}
+    input{width:100%;padding:14px;border:1px solid #d7dce5;border-radius:12px;font-size:18px;margin-top:12px}
+    #otpArea{display:none}.status{margin-top:16px;color:#526078;font-size:14px;min-height:22px}
+  </style>
+</head>
+<body>
+<main>
+  <h2>Welcome</h2>
+  <p id="intro">Continue securely using your Telegram account. You won't need to type your phone number.</p>
+  <button class="btn" id="shareBtn">Share Telegram phone number</button>
+  <div id="otpArea">
+    <p id="phoneText">Phone number received. We'll send you a verification code.</p>
+    <button class="btn" id="sendBtn">Send OTP by SMS</button>
+    <input id="code" inputmode="numeric" autocomplete="one-time-code" placeholder="Enter OTP">
+    <button class="btn" id="verifyBtn">Verify & continue</button>
+  </div>
+  <div class="status" id="status"></div>
+</main>
+<script>
+const tg = window.Telegram?.WebApp;
+const statusEl = document.getElementById('status');
+const shareBtn = document.getElementById('shareBtn');
+const otpArea = document.getElementById('otpArea');
+const initData = tg?.initData || '';
+const headers = {'Content-Type':'application/json'};
+function say(s){statusEl.textContent=s}
+async function api(path, extra={}) {
+  const r=await fetch(path,{method:'POST',headers,body:JSON.stringify({initData,...extra})});
+  const data=await r.json(); if(!r.ok) throw new Error(data.detail||'Request failed'); return data;
+}
+async function waitForContact(){
+  for(let i=0;i<20;i++){
+    await new Promise(r=>setTimeout(r,1500));
+    const d=await api('/api/contact-status');
+    if(d.status==='phone_received'){
+      shareBtn.style.display='none'; otpArea.style.display='block';
+      document.getElementById('phoneText').textContent='Phone received ('+d.phone_masked+'). Send an OTP to verify it.';
+      say('Phone number shared successfully.'); return;
+    }
+  }
+  say('No contact received yet. Please try sharing again.');
+}
+async function start(){
+  if(!tg || !initData){say('Please open this page inside your Telegram Mini App.');shareBtn.disabled=true;return;}
+  tg.ready(); tg.expand();
+  try{
+    const d=await api('/api/session');
+    if(d.status==='logged_in'){
+      shareBtn.style.display='none'; say('You're already logged in ('+d.phone_masked+').');
+      document.getElementById('intro').textContent='Welcome back! Your Telegram account is recognized.';
+    }
+  }catch(e){say(e.message)}
+}
+shareBtn.onclick=()=>{
+  if(!tg?.requestContact){say('Update Telegram to use phone sharing.');return;}
+  say('Waiting for your approval in Telegram…');
+  tg.requestContact(async shared=>{
+    if(!shared){say('Phone sharing was cancelled.');return;}
+    say('Contact shared. Confirming securely…');
+    try{await waitForContact()}catch(e){say(e.message)}
+  });
+};
+document.getElementById('sendBtn').onclick=async()=>{
+  try{await api('/api/send-otp');say('OTP sent by SMS.');}catch(e){say(e.message)}
+};
+document.getElementById('verifyBtn').onclick=async()=>{
+  try{const d=await api('/api/verify-otp',{code:document.getElementById('code').value});
+    say(d.message); otpArea.style.display='none';
+  }catch(e){say(e.message)}
+};
+start();
+</script>
+</body></html>
